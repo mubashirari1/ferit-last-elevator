@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>FERIT: Last Elevator</title>
+<meta name="description" content="You run the last elevator. Floor 46 to Floor 1. Let the humans in. Close the door if they aren't human.">
+<meta name="theme-color" content="#0a0f0d">
+<meta property="og:title" content="FERIT: Last Elevator">
+<meta property="og:description" content="Close the door if they aren't human. A free FERIT horror game — floor 46 to floor 1.">
+<meta property="og:type" content="website">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  :root{
+    --bg:#060908; --panel:#111714; --steel:#2a332e; --steel2:#1a211d;
+    --green:#9fd8a8; --dim:#7d8b80; --red:#e5484d; --amber:#e8b34b; --ink:#e8efe9;
+  }
+  html,body{height:100%;background:var(--bg);color:var(--ink);
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+  #app{height:100dvh;display:flex;flex-direction:column;max-width:560px;margin:0 auto;position:relative}
+
+  /* ---------- HUD ---------- */
+  #hud{display:flex;align-items:center;gap:8px;padding:10px 12px 6px;z-index:30}
+  .hudbox{background:var(--panel);border:1px solid #24302a;border-radius:10px;padding:5px 10px;text-align:center;min-width:64px}
+  .hudbox .lab{font-size:9px;letter-spacing:2px;color:var(--dim)}
+  .hudbox .val{font-size:19px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+  #hudFloor .val{color:var(--amber)}
+  #hudScore .val{color:var(--green)}
+  #strikes{font-size:17px;letter-spacing:3px;color:#39463e}
+  #strikes .on{color:var(--red);text-shadow:0 0 8px rgba(229,72,77,.7)}
+  #muteBtn{margin-left:auto;background:var(--panel);border:1px solid #24302a;color:var(--ink);
+    border-radius:10px;width:44px;height:44px;font-size:19px;cursor:pointer}
+  #distWrap{padding:2px 12px 8px;z-index:30}
+  #distLab{display:flex;justify-content:space-between;font-size:9px;letter-spacing:2px;color:var(--dim);margin-bottom:3px}
+  #distBar{height:6px;background:#182019;border-radius:4px;overflow:hidden;border:1px solid #24302a}
+  #distFill{height:100%;width:0%;background:linear-gradient(90deg,#5d8a66,var(--amber),var(--red));transition:width .12s linear}
+
+  /* ---------- Scene ---------- */
+  #scene{flex:1;position:relative;margin:0 10px;border-radius:14px;overflow:hidden;
+    background:#000;border:1px solid #24302a;box-shadow:inset 0 0 60px #000}
+  /* hallway */
+  #hall{position:absolute;inset:0;background:
+    radial-gradient(ellipse 62% 48% at 50% 42%, #5a6d5e 0%, #33413a 42%, #141c17 74%, #050706 100%)}
+  #hall .floor{position:absolute;left:-20%;right:-20%;bottom:-4%;height:46%;
+    background:repeating-linear-gradient(90deg,#141a16 0 46px,#0d120f 46px 92px),
+               linear-gradient(#202922,#0a0e0b);
+    transform:perspective(300px) rotateX(58deg);transform-origin:bottom;opacity:.95}
+  #hall .ceil{position:absolute;left:0;right:0;top:0;height:20%;
+    background:linear-gradient(#050706,#1a221c 85%,#2c382f)}
+  #hallLight{position:absolute;left:50%;top:7%;transform:translateX(-50%);width:34%;height:10px;border-radius:6px;
+    background:#d9f2c9;box-shadow:0 0 34px 14px rgba(190,240,180,.45),0 60px 90px 30px rgba(170,225,165,.20)}
+  #hall .wallL,#hall .wallR{position:absolute;top:0;bottom:0;width:17%;
+    background:repeating-linear-gradient(180deg,#1c251f 0 54px,#141b16 54px 58px),linear-gradient(90deg,#0a0e0b,#232e26)}
+  #hall .wallL{left:0;transform:perspective(340px) rotateY(38deg);transform-origin:left}
+  #hall .wallR{right:0;transform:perspective(340px) rotateY(-38deg);transform-origin:right;
+    background:repeating-linear-gradient(180deg,#1c251f 0 54px,#141b16 54px 58px),linear-gradient(-90deg,#0a0e0b,#232e26)}
+  #hall::after{content:"";position:absolute;left:21%;right:21%;top:17%;bottom:6%;
+    background:linear-gradient(180deg,rgba(205,235,195,.20),rgba(160,200,160,.06) 55%,rgba(0,0,0,.25));
+    border:2px solid rgba(190,220,185,.20);border-bottom:none;border-radius:6px 6px 0 0;
+    box-shadow:0 0 44px rgba(170,225,165,.16),inset 0 0 40px rgba(0,0,0,.35)}
+  #hallSign{position:absolute;left:50%;top:16%;transform:translateX(-50%);color:#a9c4a4;
+    font-size:clamp(11px,3vw,15px);letter-spacing:5px;font-weight:700;opacity:.75;text-shadow:0 0 10px rgba(160,220,160,.5)}
+  .flicker{animation:flick 4.2s infinite}
+  @keyframes flick{0%,100%{opacity:1}3%{opacity:.55}5%{opacity:1}42%{opacity:1}44%{opacity:.35}46%{opacity:.9}48%{opacity:.5}50%{opacity:1}77%{opacity:1}79%{opacity:.65}81%{opacity:1}}
+  .hardFlicker{animation:hardflick .5s steps(2) 3}
+  @keyframes hardflick{0%{opacity:1}50%{opacity:.15}100%{opacity:.85}}
+
+  /* figure */
+  #figureWrap{position:absolute;left:50%;bottom:7%;width:min(58%,285px);aspect-ratio:200/340;
+    transform:translateX(-50%) scale(.32);transform-origin:50% 100%;opacity:0;z-index:5;
+    filter:drop-shadow(0 14px 14px rgba(0,0,0,.75)) brightness(.82)}
+  #figureWrap svg{width:100%;height:100%;display:block;overflow:visible}
+  .bob{animation:bob .62s ease-in-out infinite}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2.2%)}}
+  .sway{animation:sway 1.15s ease-in-out infinite}
+  @keyframes sway{0%,100%{transform:rotate(-3.4deg) translateY(0)}50%{transform:rotate(3.4deg) translateY(-1.6%)}}
+  .armL{transform-box:fill-box;transform-origin:85% 6%;animation:swing .62s ease-in-out infinite}
+  .armR{transform-box:fill-box;transform-origin:15% 6%;animation:swing .62s ease-in-out infinite reverse}
+  @keyframes swing{0%,100%{transform:rotate(7deg)}50%{transform:rotate(-7deg)}}
+  .headJitter{transform-box:fill-box;transform-origin:50% 85%;animation:jitter .19s steps(2) infinite}
+  @keyframes jitter{0%{transform:rotate(-2.5deg) translateX(-1px)}100%{transform:rotate(2.5deg) translateX(1px)}}
+  #figShadow{position:absolute;left:50%;bottom:7.5%;width:34%;height:26px;transform:translateX(-50%);
+    background:radial-gradient(ellipse at center,rgba(0,0,0,.85),transparent 70%);z-index:4;opacity:0}
+
+  /* elevator frame + doors */
+  #frame{position:absolute;inset:0;z-index:10;pointer-events:none;
+    box-shadow:inset 0 0 0 10px #141a16,inset 0 0 70px 18px rgba(0,0,0,.82)}
+  #frame::before{content:"";position:absolute;inset:0;
+    background:linear-gradient(90deg,rgba(0,0,0,.55),transparent 14%,transparent 86%,rgba(0,0,0,.55))}
+  .door{position:absolute;top:0;bottom:0;width:50.5%;z-index:8;
+    background:linear-gradient(90deg,#39443c,#232b26 30%,#313b34 55%,#1b221e 85%,#454f47);
+    transition:transform 1.05s cubic-bezier(.7,.05,.25,1)}
+  .door::after{content:"";position:absolute;inset:6% 9%;border:2px solid rgba(0,0,0,.45);border-radius:4px;
+    box-shadow:inset 0 0 24px rgba(0,0,0,.55),0 1px 0 rgba(255,255,255,.08)}
+  #doorL{left:0;border-right:3px solid #0c100d}
+  #doorR{right:0;border-left:3px solid #0c100d;
+    background:linear-gradient(-90deg,#39443c,#232b26 30%,#313b34 55%,#1b221e 85%,#454f47)}
+  .open #doorL{transform:translateX(-96%)}
+  .open #doorR{transform:translateX(96%)}
+  .slamming .door{transition:transform .34s cubic-bezier(.9,.1,.7,1)}
+  #floorDisplay{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:12;
+    background:#0a0d0b;border:1px solid #2c382f;border-radius:8px;padding:3px 16px;
+    font-size:26px;font-weight:800;color:var(--amber);letter-spacing:3px;
+    text-shadow:0 0 12px rgba(232,179,75,.65);font-variant-numeric:tabular-nums;min-width:96px;text-align:center}
+  #floorDisplay small{font-size:10px;color:var(--dim);letter-spacing:2px;display:block;line-height:1}
+  #sidePanel{position:absolute;right:10px;top:34%;z-index:12;background:#141a16;border:1px solid #2c382f;
+    border-radius:8px;padding:8px 6px;display:grid;grid-template-columns:1fr 1fr;gap:5px;opacity:.92}
+  #sidePanel i{width:15px;height:15px;border-radius:50%;background:#232b26;border:1px solid #39463e;display:block}
+  #sidePanel i.lit{background:var(--amber);box-shadow:0 0 9px rgba(232,179,75,.8)}
+  .shake{animation:shake .5s}
+  @keyframes shake{0%,100%{transform:translate(0,0)}20%{transform:translate(-5px,2px)}40%{transform:translate(5px,-2px)}60%{transform:translate(-4px,-1px)}80%{transform:translate(4px,1px)}}
+  .travelShake{animation:tshake .16s infinite}
+  @keyframes tshake{0%{transform:translateY(0)}50%{transform:translateY(1.6px)}100%{transform:translateY(-1.2px)}}
+
+  /* grain + vignette */
+  #grain{position:absolute;inset:-40px;z-index:20;pointer-events:none;opacity:.038;
+    background-image:repeating-conic-gradient(#fff 0 .0001%,#000 .0002% .0003%);background-size:170px 170px;
+    animation:grain .45s steps(4) infinite}
+  @keyframes grain{0%{transform:translate(0,0)}25%{transform:translate(-18px,12px)}50%{transform:translate(14px,-16px)}75%{transform:translate(-10px,-8px)}100%{transform:translate(0,0)}}
+  #vignette{position:absolute;inset:0;z-index:19;pointer-events:none;
+    background:radial-gradient(ellipse at 50% 46%,transparent 52%,rgba(0,0,0,.78) 100%)}
+  #flash{position:absolute;inset:0;z-index:22;pointer-events:none;opacity:0;background:#fff}
+  #banner{position:absolute;left:50%;top:24%;transform:translate(-50%,-50%) scale(.9);z-index:24;
+    text-align:center;font-weight:900;letter-spacing:2px;font-size:clamp(20px,6vw,32px);opacity:0;
+    text-shadow:0 3px 18px #000;pointer-events:none;width:94%;transition:opacity .18s,transform .18s}
+  #banner small{display:block;font-size:clamp(12px,3.4vw,16px);font-weight:600;letter-spacing:1px;color:#cfd8cf;margin-top:6px}
+  #banner.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  #banner.good{color:var(--green)} #banner.bad{color:var(--red)} #banner.warn{color:var(--amber)}
+
+  /* jumpscare */
+  #jumpscare{position:absolute;inset:0;z-index:40;background:#000;display:none;align-items:center;justify-content:center}
+  #jumpscare.show{display:flex}
+  #jumpscare .face{width:135%;max-width:640px;animation:scarezoom .55s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes scarezoom{0%{transform:scale(.25) rotate(-4deg)}60%{transform:scale(1.18) rotate(2deg)}100%{transform:scale(1.05)}}
+
+  /* ---------- Controls ---------- */
+  #controls{display:flex;gap:12px;padding:12px;z-index:30}
+  .bigbtn{flex:1;border:none;border-radius:16px;padding:20px 8px;font-size:clamp(18px,5vw,23px);
+    font-weight:900;letter-spacing:1.5px;cursor:pointer;color:#fff;transition:transform .08s,filter .15s,opacity .15s;
+    box-shadow:0 8px 22px rgba(0,0,0,.55)}
+  .bigbtn:active{transform:scale(.965)}
+  .bigbtn:disabled{opacity:.32;filter:grayscale(.7);cursor:default}
+  .bigbtn small{display:block;font-size:11px;font-weight:600;letter-spacing:1px;opacity:.85;margin-top:3px}
+  #letBtn{background:linear-gradient(180deg,#2e7d46,#1d5a30);border:1px solid #4da868}
+  #closeBtn{background:linear-gradient(180deg,#b02a30,#7d1a20);border:1px solid #e5484d}
+  #hint{text-align:center;color:var(--dim);font-size:12.5px;padding:0 14px 12px;min-height:30px;z-index:30}
+
+  /* ---------- Overlays ---------- */
+  .overlay{position:absolute;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;text-align:center;padding:26px;background:
+    radial-gradient(ellipse 80% 55% at 50% 30%,#1d2a20 0%,#0a0f0c 60%,#040605 100%)}
+  .overlay.hidden{display:none}
+  .ferit{letter-spacing:8px;font-size:13px;color:var(--dim);font-weight:700}
+  h1{font-size:clamp(38px,11vw,58px);font-weight:900;letter-spacing:2px;line-height:1.02;margin:8px 0 4px;
+    color:#eef4ee;text-shadow:0 0 26px rgba(140,220,150,.35)}
+  h1 .red{color:var(--red);text-shadow:0 0 26px rgba(229,72,77,.55)}
+  .tagline{color:#b9c6ba;font-size:clamp(15px,4.2vw,18px);margin:10px 0 4px}
+  .tagline b{color:var(--amber)}
+  .rules{text-align:left;max-width:420px;margin:16px auto 6px;color:#c7d2c7;font-size:15px;line-height:1.55}
+  .rules li{margin:7px 0 7px 20px}
+  .rules b{color:#fff}
+  .cta{background:linear-gradient(180deg,#b02a30,#7d1a20);border:1px solid #e5484d;color:#fff;
+    font-size:20px;font-weight:900;letter-spacing:2px;padding:17px 42px;border-radius:14px;cursor:pointer;
+    margin-top:20px;box-shadow:0 10px 30px rgba(176,42,48,.4)}
+  .cta:active{transform:scale(.97)}
+  .ghost{background:transparent;border:1px solid #39463e;color:#c7d2c7;font-size:15px;font-weight:700;
+    padding:12px 28px;border-radius:12px;cursor:pointer;margin-top:12px;letter-spacing:1px}
+  .best{color:var(--amber);font-weight:700;margin-top:16px;font-size:15px;min-height:20px}
+  .statgrid{display:flex;gap:12px;margin:18px 0 4px}
+  .stat{background:#111714;border:1px solid #24302a;border-radius:12px;padding:12px 18px;min-width:104px}
+  .stat .lab{font-size:9px;letter-spacing:2px;color:var(--dim)}
+  .stat .val{font-size:28px;font-weight:900}
+  .credit{position:absolute;bottom:16px;color:#54635a;font-size:11.5px;letter-spacing:2px}
+  .doorArt{width:120px;height:150px;margin:14px auto 2px;position:relative;border:3px solid #39463e;border-radius:6px;overflow:hidden;background:#0c110e}
+  .doorArt::before,.doorArt::after{content:"";position:absolute;top:0;bottom:0;width:50%;
+    background:linear-gradient(90deg,#2c362f,#1b221e)}
+  .doorArt::before{left:0;border-right:2px solid #000;animation:peekL 3.4s ease-in-out infinite}
+  .doorArt::after{right:0;animation:peekR 3.4s ease-in-out infinite}
+  @keyframes peekL{0%,100%{transform:translateX(0)}45%,60%{transform:translateX(-34%)}}
+  @keyframes peekR{0%,100%{transform:translateX(0)}45%,60%{transform:translateX(34%)}}
+  .doorArt .eyes{position:absolute;left:50%;top:38%;transform:translateX(-50%);display:flex;gap:16px;z-index:0}
+  .doorArt::before,.doorArt::after{z-index:1}
+  .doorArt .eyes i{width:9px;height:9px;border-radius:50%;background:#000;box-shadow:0 0 0 2.5px #cfd8cf,0 0 12px rgba(255,255,255,.35)}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div id="hud">
+    <div class="hudbox" id="hudFloor"><div class="lab">FLOOR</div><div class="val" id="floorVal">46</div></div>
+    <div class="hudbox" id="hudScore"><div class="lab">SCORE</div><div class="val" id="scoreVal">0</div></div>
+    <div class="hudbox"><div class="lab">STRIKES</div><div id="strikes"><span>✕</span><span>✕</span><span>✕</span></div></div>
+    <button id="muteBtn" aria-label="Mute sound">🔊</button>
+  </div>
+  <div id="distWrap">
+    <div id="distLab"><span>THEY ARE COMING</span><span id="distState">—</span></div>
+    <div id="distBar"><div id="distFill"></div></div>
+  </div>
+
+  <div id="scene">
+    <div id="hall">
+      <div class="ceil"></div>
+      <div id="hallLight" class="flicker"></div>
+      <div id="hallSign">FLOOR 46</div>
+      <div class="wallL"></div><div class="wallR"></div>
+      <div class="floor"></div>
+    </div>
+    <div id="figShadow"></div>
+    <div id="figureWrap"></div>
+    <div id="doorL" class="door"></div>
+    <div id="doorR" class="door"></div>
+    <div id="frame"></div>
+    <div id="floorDisplay"><small>▼ FLOOR</small><span id="floorBig">46</span></div>
+    <div id="sidePanel"></div>
+    <div id="vignette"></div>
+    <div id="grain"></div>
+    <div id="flash"></div>
+    <div id="banner"></div>
+    <div id="jumpscare"></div>
+  </div>
+
+  <div id="controls">
+    <button class="bigbtn" id="letBtn" disabled>LET IN<small>they are human</small></button>
+    <button class="bigbtn" id="closeBtn" disabled>CLOSE DOOR<small>they are NOT human</small></button>
+  </div>
+  <div id="hint">Watch them walk. Look at the face. Decide before they reach you.</div>
+
+  <!-- SPLASH -->
+  <div class="overlay" id="splash">
+    <div class="ferit">F E R I T</div>
+    <h1>LAST<br><span class="red">ELEVATOR</span></h1>
+    <div class="doorArt"><div class="eyes"><i></i><i></i></div></div>
+    <p class="tagline">You run the last elevator. <b>Floor 46 → Floor 1.</b><br>
+    Close the door if they aren't human.</p>
+    <button class="cta" id="startBtn">▶ START SHIFT</button>
+    <button class="ghost" id="howBtn">HOW TO PLAY</button>
+    <div class="best" id="bestLine"></div>
+    <div class="credit">A FERIT GAME • SOUND ON RECOMMENDED 🔊</div>
+  </div>
+
+  <!-- HOW TO -->
+  <div class="overlay hidden" id="howto">
+    <div class="ferit">F E R I T</div>
+    <h1 style="font-size:clamp(28px,8vw,40px)">HOW TO <span class="red">PLAY</span></h1>
+    <ul class="rules">
+      <li>Every floor, the doors open. Someone walks toward you.</li>
+      <li><b>Human?</b> Tap <b>LET IN</b>. &nbsp;<b>Not human?</b> Tap <b>CLOSE DOOR</b> — fast.</li>
+      <li>Look closely: <b>black eyes, a mouth too wide, a tilted or upside-down head, a neck too long, a second face, grey skin…</b> anything wrong means close the door.</li>
+      <li>Let a monster in, shut out a human, or freeze too long — that's a <b>strike</b>. <b>3 strikes</b> and the shift ends.</li>
+      <li>Decide early for bonus points. The lower you go, the faster they come — and the harder they are to spot.</li>
+      <li>Reach <b>Floor 1</b> alive to win.</li>
+    </ul>
+    <button class="cta" id="howStartBtn">▶ START SHIFT</button>
+    <button class="ghost" id="howBackBtn">BACK</button>
+  </div>
+
+  <!-- END -->
+  <div class="overlay hidden" id="endscreen">
+    <div class="ferit">F E R I T</div>
+    <h1 id="endTitle">GAME <span class="red">OVER</span></h1>
+    <p class="tagline" id="endMsg"></p>
+    <div class="statgrid">
+      <div class="stat"><div class="lab">SCORE</div><div class="val" id="endScore">0</div></div>
+      <div class="stat"><div class="lab">FLOOR REACHED</div><div class="val" id="endFloor">46</div></div>
+      <div class="stat"><div class="lab">CORRECT</div><div class="val" id="endCorrect">0</div></div>
+    </div>
+    <div class="best" id="endBest"></div>
+    <button class="cta" id="againBtn">↻ NEW SHIFT</button>
+    <div class="credit">A FERIT GAME</div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const scene=$("scene"),figWrap=$("figureWrap"),figShadow=$("figShadow"),banner=$("banner");
+const letBtn=$("letBtn"),closeBtn=$("closeBtn"),hint=$("hint");
+const START_FLOOR=46;
+let G=null, raf=null, timers=[];
+
+/* ================= AUDIO (all generated, no files) ================= */
+const AudioSys={
+  ctx:null,muted:false,humGain:null,heartTimer:null,
+  init(){ if(this.ctx) { if(this.ctx.state==="suspended") this.ctx.resume(); return; }
+    try{ this.ctx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ return; }
+    // ambient hum
+    const c=this.ctx,osc=c.createOscillator(),g=c.createGain();
+    osc.type="sine";osc.frequency.value=58;g.gain.value=0.0;
+    osc.connect(g).connect(c.destination);osc.start();this.humGain=g;
+    const osc2=c.createOscillator(),g2=c.createGain();
+    osc2.type="triangle";osc2.frequency.value=117;g2.gain.value=0.0;
+    osc2.connect(g2).connect(c.destination);osc2.start();this.humGain2=g2;
+  },
+  hum(on){ if(!this.ctx||this.muted) return; const t=this.ctx.currentTime;
+    this.humGain.gain.linearRampToValueAtTime(on?0.035:0,t+0.6);
+    this.humGain2.gain.linearRampToValueAtTime(on?0.012:0,t+0.6); },
+  tone(freq,dur,type,vol,slideTo,delay){ if(!this.ctx||this.muted) return;
+    const c=this.ctx,t=c.currentTime+(delay||0),o=c.createOscillator(),g=c.createGain();
+    o.type=type||"sine";o.frequency.setValueAtTime(freq,t);
+    if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo,t+dur);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol||0.15,t+0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g).connect(c.destination);o.start(t);o.stop(t+dur+0.05); },
+  noise(dur,vol,freq,delay){ if(!this.ctx||this.muted) return;
+    const c=this.ctx,t=c.currentTime+(delay||0),len=Math.max(1,c.sampleRate*dur);
+    const buf=c.createBuffer(1,len,c.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+    const src=c.createBufferSource();src.buffer=buf;
+    const f=c.createBiquadFilter();f.type="bandpass";f.frequency.value=freq||800;f.Q.value=0.7;
+    const g=c.createGain();g.gain.setValueAtTime(vol||0.2,t);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    src.connect(f).connect(g).connect(c.destination);src.start(t); },
+  ding(){ this.tone(1046,0.9,"sine",0.16); this.tone(1568,0.7,"sine",0.06); },
+  doorSlide(){ this.noise(0.9,0.10,420); this.tone(90,0.9,"sine",0.05,70); },
+  slam(){ this.noise(0.28,0.5,180); this.tone(64,0.4,"sine",0.5,38); this.noise(0.12,0.25,2400,0.02); },
+  thud(){ this.tone(52,0.5,"sine",0.55,30); this.noise(0.3,0.3,140); },
+  bang(){ this.thud(); this.thud2=setTimeout(()=>this.thud(),260); setTimeout(()=>this.thud(),540); },
+  chime(){ this.tone(784,0.35,"sine",0.12); this.tone(1175,0.5,"sine",0.10,null,0.09); },
+  buzz(){ this.tone(140,0.45,"sawtooth",0.14,95); },
+  sting(){ // jumpscare
+    [110,116.5,220,233,440,466].forEach(f=>this.tone(f,0.85,"sawtooth",0.16,f*0.6));
+    this.noise(0.8,0.5,2600); this.tone(1400,0.7,"square",0.10,300);
+    this.tone(55,1.0,"sine",0.6,28);
+  },
+  scream(){ this.tone(950,0.8,"sawtooth",0.10,420); this.tone(1420,0.8,"sawtooth",0.06,600); },
+  footsteps(){ this.noise(0.09,0.06,240); },
+  heartbeatStart(getPace){ this.heartbeatStop();
+    const beat=()=>{ if(this.muted) return;
+      this.tone(58,0.16,"sine",0.5,40); setTimeout(()=>this.tone(52,0.14,"sine",0.34,38),170);
+      const pace=getPace(); this.heartTimer=setTimeout(beat,pace); };
+    beat(); },
+  heartbeatStop(){ if(this.heartTimer){clearTimeout(this.heartTimer);this.heartTimer=null;} }
+};
+$("muteBtn").addEventListener("click",()=>{
+  AudioSys.muted=!AudioSys.muted;
+  $("muteBtn").textContent=AudioSys.muted?"🔇":"🔊";
+  if(AudioSys.muted){AudioSys.heartbeatStop();AudioSys.hum(false);}
+  else if(G&&G.playing){AudioSys.hum(true);}
+});
+
+/* ================= FIGURE BUILDER (SVG) ================= */
+const SKINS=["#e8b98d","#c98a5a","#8a5a38","#f0cda6","#a06a42","#6e452a"];
+const SHIRTS=["#3d5a73","#6e3b3b","#3f5c46","#5a4a72","#74613a","#37474f","#704a5e","#2e4a4a"];
+const PANTS=["#23262b","#2e3440","#3a332a","#26303a"];
+const HAIRS=["#1c1512","#33231a","#0e0e10","#4a3421","#5c5c5c","#201a17"];
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+
+/* anomaly catalogue: name shown after the decision, minFloor = appears at/below this floor */
+const ANOMALIES=[
+ {id:"blackEyes", label:"pitch-black eyes",        min:46},
+ {id:"wideMouth", label:"a mouth far too wide",    min:46},
+ {id:"tiltHead",  label:"a head tilted wrong",     min:46},
+ {id:"longNeck",  label:"a neck far too long",     min:44},
+ {id:"bigHead",   label:"a head far too big",      min:43},
+ {id:"noEyes",    label:"no eyes at all",          min:42},
+ {id:"longArms",  label:"arms far too long",       min:40},
+ {id:"doubleFace",label:"a second face",           min:38},
+ {id:"upsideHead",label:"an upside-down head",     min:36},
+ {id:"oneEye",    label:"one huge eye",            min:34},
+ {id:"greySkin",  label:"grey, dead skin",         min:30},
+ {id:"smallHead", label:"a head far too small",    min:28},
+ {id:"vertMouth", label:"a vertical mouth",        min:26},
+ {id:"jitterHead",label:"a head that would not stay still", min:24},
+ {id:"subTilt",   label:"a head tilted just slightly wrong", min:20},
+ {id:"subMouth",  label:"a smile a little too wide", min:18},
+ {id:"subEye",    label:"one eye darker than the other", min:16},
+ {id:"subNeck",   label:"a neck a little too long", min:14},
+ {id:"paleSkin",  label:"skin a little too pale",  min:12},
+ {id:"subTilt2",  label:"a head leaning the wrong way", min:10},
+];
+
+function buildFigure(isAnomaly,anomalyId){
+  const skin0=pick(SKINS),shirt=pick(SHIRTS),pants=pick(PANTS),hair=pick(HAIRS);
+  const female=Math.random()<0.45, bald=!female&&Math.random()<0.18;
+  let skin=skin0, neckH=14, headScale=1, headRot=0, armLen=1, jitter=false;
+  let eyeL={r:3.1,fill:"#1a120c",white:true}, eyeR={r:3.1,fill:"#1a120c",white:true};
+  let mouth={w:15,h:4.5,open:0.25,vert:false,smile:2};
+  let secondFace=false, noEyes=false;
+  if(isAnomaly){
+    switch(anomalyId){
+      case "blackEyes": eyeL={r:5.6,fill:"#000",white:false};eyeR={r:5.6,fill:"#000",white:false};break;
+      case "wideMouth": mouth={w:34,h:11,open:1,vert:false,smile:0};break;
+      case "tiltHead": headRot=34;break;
+      case "longNeck": neckH=52;break;
+      case "bigHead": headScale=1.55;break;
+      case "noEyes": noEyes=true;break;
+      case "longArms": armLen=1.65;break;
+      case "doubleFace": secondFace=true;break;
+      case "upsideHead": headRot=178;break;
+      case "oneEye": eyeL={r:8.5,fill:"#100a06",white:true};eyeR={r:2.2,fill:"#1a120c",white:true};break;
+      case "greySkin": skin="#8d948c";break;
+      case "smallHead": headScale=0.58;break;
+      case "vertMouth": mouth={w:7,h:26,open:1,vert:true,smile:0};break;
+      case "jitterHead": jitter=true;break;
+      case "subTilt": headRot=13;break;
+      case "subMouth": mouth={w:23,h:6,open:0.55,vert:false,smile:1};break;
+      case "subEye": eyeR={r:4.4,fill:"#000",white:false};break;
+      case "subNeck": neckH=30;break;
+      case "paleSkin": skin="#d8d5c9";break;
+      case "subTilt2": headRot=-15;break;
+    }
+  }
+  const cx=100, headCY=52, headR=27*headScale;
+  const neckY=headCY+headR*0.82, shoulderY=neckY+neckH;
+  const hipY=shoulderY+86, legBottom=332;
+  const eyeY=headCY-2*headScale, eyeDX=10.5*headScale;
+  const eye=(x,e)=> noEyes?"":
+    (e.white?`<ellipse cx="${x}" cy="${eyeY}" rx="${e.r+2.6}" ry="${e.r+1.8}" fill="#f4f1ea"/>`:"")+
+    `<circle cx="${x}" cy="${eyeY}" r="${e.r}" fill="${e.fill}"/>`;
+  const mouthY=headCY+13*headScale;
+  const mouthSvg=mouth.vert
+    ? `<ellipse cx="${cx}" cy="${mouthY+6}" rx="${mouth.w/2}" ry="${mouth.h/2}" fill="#2a0d0d"/><ellipse cx="${cx}" cy="${mouthY+6}" rx="${mouth.w/4}" ry="${mouth.h/3}" fill="#571b1b"/>`
+    : `<path d="M ${cx-mouth.w/2} ${mouthY} Q ${cx} ${mouthY+mouth.h+mouth.smile} ${cx+mouth.w/2} ${mouthY}
+        Q ${cx} ${mouthY+mouth.h*mouth.open} ${cx-mouth.w/2} ${mouthY} Z" fill="#3a1414"/>
+       ${mouth.open>0.7?`<path d="M ${cx-mouth.w/2+2} ${mouthY+1} Q ${cx} ${mouthY+mouth.h*0.55} ${cx+mouth.w/2-2} ${mouthY+1} L ${cx+mouth.w/2-4} ${mouthY+4} Q ${cx} ${mouthY+mouth.h*0.75} ${cx-mouth.w/2+4} ${mouthY+4} Z" fill="#e8e2d4"/>`:""}`;
+  const hairSvg=bald?"":female
+    ? `<path d="M ${cx-headR-3} ${headCY+headR*1.15} L ${cx-headR-3} ${headCY-headR*0.4}
+         Q ${cx} ${headCY-headR*1.5} ${cx+headR+3} ${headCY-headR*0.4}
+         L ${cx+headR+3} ${headCY+headR*1.15} L ${cx+headR*0.72} ${headCY+headR*1.15}
+         L ${cx+headR*0.72} ${headCY-headR*0.25} Q ${cx} ${headCY-headR*0.95} ${cx-headR*0.72} ${headCY-headR*0.25}
+         L ${cx-headR*0.72} ${headCY+headR*1.15} Z" fill="${hair}"/>`
+    : `<path d="M ${cx-headR} ${headCY-headR*0.18} Q ${cx-headR} ${headCY-headR*1.12} ${cx} ${headCY-headR*1.12}
+         Q ${cx+headR} ${headCY-headR*1.12} ${cx+headR} ${headCY-headR*0.18}
+         Q ${cx+headR*0.55} ${headCY-headR*0.62} ${cx} ${headCY-headR*0.55}
+         Q ${cx-headR*0.55} ${headCY-headR*0.62} ${cx-headR} ${headCY-headR*0.18} Z" fill="${hair}"/>`;
+  const arm=(side)=>{ // side -1 left, +1 right
+    const sx=cx+side*33, len=92*armLen;
+    return `<g class="${side<0?"armL":"armR"}">
+      <path d="M ${sx} ${shoulderY+4} L ${sx+side*13} ${shoulderY+len*0.55} L ${sx+side*10} ${shoulderY+len}"
+        stroke="${shirt}" stroke-width="17" stroke-linecap="round" fill="none"/>
+      <circle cx="${sx+side*10}" cy="${shoulderY+len+4}" r="8.5" fill="${skin}"/>
+      ${armLen>1.3?`<path d="M ${sx+side*10} ${shoulderY+len+8} l -4 17 M ${sx+side*10} ${shoulderY+len+9} l 1 19 M ${sx+side*10} ${shoulderY+len+8} l 6 16" stroke="${skin}" stroke-width="4" stroke-linecap="round"/>`:""}
+    </g>`; };
+  const second=secondFace?`
+    <g opacity="0.96">
+      <ellipse cx="${cx}" cy="${shoulderY+46}" rx="19" ry="23" fill="${skin}"/>
+      <circle cx="${cx-7}" cy="${shoulderY+40}" r="3.6" fill="#000"/>
+      <circle cx="${cx+7}" cy="${shoulderY+40}" r="3.6" fill="#000"/>
+      <ellipse cx="${cx}" cy="${shoulderY+58}" rx="7" ry="10" fill="#2a0d0d"/>
+    </g>`:"";
+  return `<svg viewBox="0 0 200 340" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <g class="${isAnomaly&&(anomalyId==="tiltHead"||anomalyId==="upsideHead"||anomalyId==="longArms")?"sway":"bob"}">
+      <path d="M ${cx-17} ${hipY} L ${cx-20} ${legBottom-8}" stroke="${pants}" stroke-width="21" stroke-linecap="round"/>
+      <path d="M ${cx+17} ${hipY} L ${cx+20} ${legBottom-8}" stroke="${pants}" stroke-width="21" stroke-linecap="round"/>
+      <ellipse cx="${cx-21}" cy="${legBottom-4}" rx="14" ry="6" fill="#14161a"/>
+      <ellipse cx="${cx+21}" cy="${legBottom-4}" rx="14" ry="6" fill="#14161a"/>
+      ${arm(-1)}${arm(1)}
+      <path d="M ${cx-36} ${shoulderY} Q ${cx} ${shoulderY-13} ${cx+36} ${shoulderY}
+               L ${cx+30} ${hipY+8} Q ${cx} ${hipY+17} ${cx-30} ${hipY+8} Z" fill="${shirt}"/>
+      <path d="M ${cx-36} ${shoulderY} Q ${cx} ${shoulderY-13} ${cx+36} ${shoulderY}
+               L ${cx+33} ${shoulderY+34} Q ${cx} ${shoulderY+24} ${cx-33} ${shoulderY+34} Z" fill="rgba(255,255,255,0.07)"/>
+      ${second}
+      <rect x="${cx-8}" y="${neckY-4}" width="16" height="${neckH+8}" rx="6" fill="${skin}"/>
+      <g class="${jitter?"headJitter":""}" transform="rotate(${headRot} ${cx} ${neckY})">
+        <ellipse cx="${cx}" cy="${headCY}" rx="${headR*0.86}" ry="${headR}" fill="${skin}"/>
+        <ellipse cx="${cx-headR*0.86}" cy="${headCY+2}" rx="4.5" ry="7" fill="${skin}"/>
+        <ellipse cx="${cx+headR*0.86}" cy="${headCY+2}" rx="4.5" ry="7" fill="${skin}"/>
+        ${hairSvg}
+        <path d="M ${cx-eyeDX-6} ${eyeY-8*headScale} Q ${cx-eyeDX} ${eyeY-11*headScale} ${cx-eyeDX+6} ${eyeY-8*headScale}" stroke="${hair}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        <path d="M ${cx+eyeDX-6} ${eyeY-8*headScale} Q ${cx+eyeDX} ${eyeY-11*headScale} ${cx+eyeDX+6} ${eyeY-8*headScale}" stroke="${hair}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+        ${eye(cx-eyeDX,eyeL)}${eye(cx+eyeDX,eyeR)}
+        <path d="M ${cx} ${eyeY+4} L ${cx-2.5} ${eyeY+10*headScale} Q ${cx} ${eyeY+12*headScale} ${cx+3} ${eyeY+10*headScale}" stroke="rgba(0,0,0,0.28)" stroke-width="2" fill="none" stroke-linecap="round"/>
+        ${mouthSvg}
+      </g>
+    </g>
+  </svg>`;
+}
+function scareFaceSVG(){
+  return `<svg class="face" viewBox="0 0 300 360" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <ellipse cx="150" cy="175" rx="118" ry="152" fill="#9aa294"/>
+    <ellipse cx="150" cy="175" rx="118" ry="152" fill="none" stroke="#0a0c0a" stroke-width="6"/>
+    <ellipse cx="98" cy="128" rx="30" ry="40" fill="#000"/>
+    <ellipse cx="202" cy="128" rx="30" ry="40" fill="#000"/>
+    <circle cx="98" cy="140" r="5" fill="#e5484d"/><circle cx="202" cy="140" r="5" fill="#e5484d"/>
+    <path d="M60 78 Q98 48 136 82 M164 82 Q202 48 240 78" stroke="#111" stroke-width="9" fill="none" stroke-linecap="round"/>
+    <ellipse cx="150" cy="272" rx="58" ry="74" fill="#1c0505"/>
+    <path d="M96 224 L112 262 L126 228 L142 268 L156 230 L172 266 L186 228 L202 260 L206 220 Q150 240 96 224Z" fill="#ddd6c2"/>
+    <path d="M104 332 L118 296 L134 330 L150 292 L166 330 L182 296 L196 330 Q150 348 104 332Z" fill="#cfc7ae"/>
+    <path d="M40 180 Q20 260 52 330 M260 180 Q280 260 248 330" stroke="#6d7568" stroke-width="10" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+/* ================= GAME FLOW ================= */
+function later(fn,ms){ const t=setTimeout(fn,ms); timers.push(t); return t; }
+function clearTimers(){ timers.forEach(clearTimeout); timers=[]; if(raf) cancelAnimationFrame(raf); raf=null; }
+function setButtons(on){ letBtn.disabled=!on; closeBtn.disabled=!on; }
+function showBanner(html,cls,ms){ banner.innerHTML=html; banner.className="show "+(cls||"");
+  if(ms) later(()=>{banner.className="";},ms); }
+function hideBanner(){ banner.className=""; }
+function flash(color,op){ const f=$("flash"); f.style.background=color; f.style.transition="none"; f.style.opacity=op;
+  requestAnimationFrame(()=>{ f.style.transition="opacity .55s"; f.style.opacity=0; }); }
+function updateHUD(){
+  $("floorVal").textContent=G.floor; $("floorBig").textContent=G.floor;
+  $("scoreVal").textContent=G.score;
+  $("hallSign").textContent="FLOOR "+G.floor;
+  [...$("strikes").children].forEach((s,i)=>s.className=i<G.strikes?"on":"");
+  const panel=$("sidePanel"); panel.innerHTML="";
+  for(let i=0;i<10;i++){ const d=document.createElement("i");
+    if(i===Math.min(9,Math.floor((START_FLOOR-G.floor)/5))) d.className="lit"; panel.appendChild(d); }
+}
+function best(){ try{ return JSON.parse(localStorage.getItem("ferit_last_elevator_best")||"null"); }catch(e){return null;} }
+function saveBest(){ const b=best();
+  if(!b||G.score>b.score){ try{localStorage.setItem("ferit_last_elevator_best",
+    JSON.stringify({score:G.score,floor:G.floor}));}catch(e){} return true; } return false; }
+function bestLine(){ const b=best(); return b?`★ BEST: ${b.score} pts — reached Floor ${b.floor}`:""; }
+
+function newGame(){
+  clearTimers(); AudioSys.init(); AudioSys.hum(true); AudioSys.heartbeatStop();
+  G={floor:START_FLOOR,score:0,strikes:0,correct:0,playing:true,phase:"travel",
+     current:null,lastAnomalyRun:0,lastWasAnomaly:null,decided:true};
+  $("splash").classList.add("hidden"); $("howto").classList.add("hidden");
+  $("endscreen").classList.add("hidden"); $("jumpscare").classList.remove("show");
+  scene.classList.remove("open","slamming","shake","travelShake");
+  figWrap.style.opacity=0; figShadow.style.opacity=0; hideBanner();
+  $("distFill").style.width="0%"; $("distState").textContent="—";
+  hint.textContent="Going down. Floor 46. Watch the face…";
+  updateHUD(); setButtons(false);
+  later(()=>arriveFloor(),900);
+}
+function arriveFloor(){
+  if(!G||!G.playing) return;
+  G.phase="opening"; updateHUD();
+  AudioSys.ding(); AudioSys.doorSlide();
+  scene.classList.remove("slamming"); scene.classList.add("open");
+  const light=$("hallLight"); light.classList.remove("hardFlicker");
+  void light.offsetWidth;
+  if(Math.random()<0.35) light.classList.add("hardFlicker");
+  later(()=>spawnFigure(),950);
+}
+function spawnFigure(){
+  if(!G||!G.playing) return;
+  // decide human vs anomaly (never more than 3 of same in a row)
+  let isAnomaly=Math.random()<0.46;
+  if(G.lastAnomalyRun>=3) isAnomaly=!G.lastWasAnomaly;
+  if(isAnomaly===G.lastWasAnomaly) G.lastAnomalyRun++; else {G.lastWasAnomaly=isAnomaly;G.lastAnomalyRun=1;}
+  let anomaly=null;
+  if(isAnomaly){
+    const pool=ANOMALIES.filter(a=>G.floor<=a.min);
+    // lower floors: bias toward subtle ones
+    const subtle=pool.filter(a=>a.id.startsWith("sub")||a.id==="paleSkin");
+    anomaly=(G.floor<=20&&subtle.length&&Math.random()<0.62)?pick(subtle):pick(pool);
+  }
+  G.current={isAnomaly,anomaly};
+  G.decided=false; G.phase="approach";
+  figWrap.innerHTML=buildFigure(isAnomaly,anomaly?anomaly.id:null);
+  figWrap.style.opacity=1; figShadow.style.opacity=1;
+  // approach duration: 9.5s at floor 46 -> ~4.6s at floor 1
+  const t=(START_FLOOR-G.floor)/(START_FLOOR-1);
+  G.duration=9500-4900*t;
+  G.startT=performance.now(); G.progress=0; G.lastStep=0;
+  setButtons(true);
+  hint.textContent="Human or not? Decide before they reach the doors.";
+  $("distState").textContent="FAR";
+  AudioSys.heartbeatStart(()=>Math.max(430,1050-(G?G.progress:0)*620));
+  const tick=(now)=>{
+    if(!G||!G.playing||G.decided||G.phase!=="approach") return;
+    G.progress=Math.min(1,(now-G.startT)/G.duration);
+    const p=G.progress, ease=p*p*0.55+p*0.45;
+    const scale=0.42+ease*0.96;
+    figWrap.style.transform=`translateX(-50%) scale(${scale})`;
+    figWrap.style.filter=`drop-shadow(0 14px 14px rgba(0,0,0,.75)) brightness(${0.86+ease*0.34})`;
+    figShadow.style.width=(16+ease*30)+"%"; figShadow.style.opacity=0.35+ease*0.65;
+    $("distFill").style.width=(p*100)+"%";
+    $("distState").textContent=p<0.4?"FAR":p<0.72?"CLOSING IN":p<0.9?"VERY CLOSE":"AT THE DOORS!";
+    if(p-G.lastStep>0.09){ G.lastStep=p; AudioSys.footsteps(); }
+    if(p>=1){ onTimeout(); return; }
+    raf=requestAnimationFrame(tick);
+  };
+  raf=requestAnimationFrame(tick);
+}
+function stopApproach(){ if(raf) cancelAnimationFrame(raf); raf=null; AudioSys.heartbeatStop(); setButtons(false); }
+
+function decide(letIn){
+  if(!G||!G.playing||G.decided||G.phase!=="approach") return;
+  G.decided=true; stopApproach();
+  const cur=G.current, earlyBonus=Math.round((1-G.progress)*60);
+  if(letIn&&!cur.isAnomaly){
+    const pts=100+earlyBonus; G.score+=pts; G.correct++;
+    AudioSys.chime();
+    showBanner(`HUMAN — SAFE<small>+${pts} points</small>`,"good",1500);
+    enterElevator(false);
+  }else if(!letIn&&cur.isAnomaly){
+    const pts=120+earlyBonus; G.score+=pts; G.correct++;
+    slamDoors();
+    showBanner(`ANOMALY BLOCKED<small>It had ${cur.anomaly.label}. +${pts} points</small>`,"good",1700);
+    later(()=>descend(),1750);
+  }else if(letIn&&cur.isAnomaly){
+    jumpscare(`It had ${cur.anomaly.label}.`);
+  }else{ // shut out a human
+    G.strikes++; slamDoors(); AudioSys.scream(); later(()=>AudioSys.bang(),420);
+    scene.classList.add("shake"); later(()=>scene.classList.remove("shake"),550);
+    flash("#e8b34b",0.22); updateHUD();
+    showBanner(`THAT WAS A HUMAN!<small>Strike ${G.strikes} of 3</small>`,"warn",1900);
+    hint.textContent="They are banging on the doors…";
+    later(()=>afterStrike(),2050);
+  }
+  updateHUD();
+}
+function onTimeout(){
+  if(!G||G.decided) return;
+  G.decided=true; stopApproach();
+  const cur=G.current;
+  if(cur.isAnomaly){ jumpscare(`You froze. It had ${cur.anomaly.label}.`); }
+  else{
+    G.score+=25; AudioSys.chime(); updateHUD();
+    showBanner(`THEY STEPPED IN<small>Human — but decide faster. +25</small>`,"warn",1500);
+    enterElevator(true);
+  }
+}
+function enterElevator(slow){
+  // figure walks into the elevator (scales past camera), doors close
+  G.phase="entering";
+  figWrap.style.transition="transform 1.15s ease-in,opacity 1.15s";
+  figWrap.style.transform="translateX(-50%) scale(2.5)";
+  figWrap.style.opacity=0; figShadow.style.opacity=0;
+  later(()=>{ figWrap.style.transition=""; closeDoorsThen(descend); },slow?1250:1150);
+}
+function slamDoors(){
+  G.phase="slamming";
+  scene.classList.add("slamming"); scene.classList.remove("open");
+  AudioSys.doorSlide(); later(()=>{AudioSys.slam();scene.classList.add("shake");
+    later(()=>scene.classList.remove("shake"),520);},300);
+  figWrap.style.transition="opacity .5s"; figWrap.style.opacity=0; figShadow.style.opacity=0;
+  later(()=>{figWrap.style.transition="";},600);
+}
+function closeDoorsThen(fn){
+  scene.classList.remove("slamming","open"); AudioSys.doorSlide();
+  later(fn,1150);
+}
+function jumpscare(reason){
+  G.strikes++; updateHUD(); G.phase="scare";
+  const js=$("jumpscare"); js.innerHTML=scareFaceSVG(); js.classList.add("show");
+  AudioSys.sting(); flash("#ffffff",0.85);
+  if(navigator.vibrate) navigator.vibrate([90,40,160]);
+  scene.classList.add("shake");
+  later(()=>{ js.classList.remove("show"); scene.classList.remove("shake");
+    scene.classList.remove("open"); figWrap.style.opacity=0; figShadow.style.opacity=0;
+    showBanner(`IT GOT IN!<small>${reason} Strike ${G.strikes} of 3</small>`,"bad",2000);
+    later(()=>afterStrike(),2100);
+  },1150);
+}
+function afterStrike(){
+  if(G.strikes>=3){ gameOver(false); return; }
+  descend();
+}
+function descend(){
+  if(!G||!G.playing) return;
+  hideBanner();
+  if(G.floor<=1){ gameOver(true); return; }
+  G.phase="travel"; setButtons(false);
+  $("distFill").style.width="0%"; $("distState").textContent="—";
+  hint.textContent="Going down…";
+  scene.classList.remove("open","slamming");
+  scene.classList.add("travelShake");
+  AudioSys.tone(70,1.5,"sine",0.10,52);
+  const from=G.floor; G.floor--;
+  let shown=from;
+  const stepMs=150;
+  const iv=setInterval(()=>{ shown--; $("floorBig").textContent=shown; $("floorVal").textContent=shown;
+    AudioSys.tone(660,0.07,"sine",0.035);
+    if(shown<=G.floor){ clearInterval(iv); } },stepMs);
+  timers.push(iv);
+  later(()=>{ scene.classList.remove("travelShake"); updateHUD(); arriveFloor(); },stepMs+650);
+}
+function gameOver(won){
+  G.playing=false; G.phase="over"; stopApproach(); clearTimers();
+  AudioSys.heartbeatStop();
+  if(won){ G.score+=500; AudioSys.ding(); later(()=>AudioSys.chime(),350); }
+  else AudioSys.buzz();
+  const isBest=saveBest(); updateHUD();
+  $("endTitle").innerHTML=won?'YOU <span style="color:var(--green)">SURVIVED</span>':'GAME <span class="red">OVER</span>';
+  $("endMsg").innerHTML=won
+    ?"Floor 1. Daylight. You kept every monster out. <b>+500 survival bonus.</b>"
+    :`The elevator stops at Floor ${G.floor}. Something is still riding with you…`;
+  $("endScore").textContent=G.score;
+  $("endFloor").textContent=G.floor;
+  $("endCorrect").textContent=G.correct;
+  $("endBest").textContent=(isBest?"★ NEW BEST! ":"")+bestLine();
+  later(()=>$("endscreen").classList.remove("hidden"),won?700:500);
+}
+
+letBtn.addEventListener("click",()=>decide(true));
+closeBtn.addEventListener("click",()=>decide(false));
+document.addEventListener("keydown",e=>{
+  if(e.key==="ArrowLeft"||e.key.toLowerCase()==="a") decide(true);
+  if(e.key==="ArrowRight"||e.key.toLowerCase()==="d") decide(false);
+});
+$("startBtn").addEventListener("click",newGame);
+$("howStartBtn").addEventListener("click",newGame);
+$("againBtn").addEventListener("click",newGame);
+$("howBtn").addEventListener("click",()=>{AudioSys.init();
+  $("splash").classList.add("hidden");$("howto").classList.remove("hidden");});
+$("howBackBtn").addEventListener("click",()=>{
+  $("howto").classList.add("hidden");$("splash").classList.remove("hidden");});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden&&G&&G.playing&&G.phase==="approach"&&!G.decided){
+    // freeze the approach clock while tab is hidden
+    G.hiddenAt=performance.now();
+  }else if(!document.hidden&&G&&G.hiddenAt){
+    G.startT+=performance.now()-G.hiddenAt; G.hiddenAt=null;
+  }
+});
+$("bestLine").textContent=bestLine();
+</script>
+</body>
+</html>
